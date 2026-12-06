@@ -46,6 +46,14 @@ def _configured_targets() -> list[tuple[str, str | None, str | None]]:
         model = llm_model or (_infer_model_from_key(llm_key) if llm_key else "ollama/llama3.2")
         targets.append((model, llm_key or None, llm_base))
 
+    fb_key = _clean("LLM_FALLBACK_API_KEY")
+    fb_model = os.getenv("LLM_FALLBACK_MODEL", "").strip()
+    fb_base = os.getenv("LLM_FALLBACK_API_BASE", "").strip() or None
+
+    if fb_key or fb_model or fb_base:
+        model = fb_model or (_infer_model_from_key(fb_key) if fb_key else "ollama/llama3.2")
+        targets.append((model, fb_key or None, fb_base))
+
     for fallback in (m.strip() for m in os.getenv("LLM_FALLBACK_MODELS", "").split(",") if m.strip()):
         targets.append((fallback, llm_key or None, llm_base))
 
