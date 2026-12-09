@@ -12,6 +12,7 @@ import llm_client  # noqa: E402
 def _clear_llm_env(monkeypatch):
     for key in (
         "LLM_API_KEY", "LLM_MODEL", "LLM_API_BASE", "LLM_FALLBACK_MODELS",
+        "LLM_FALLBACK_API_KEY", "LLM_FALLBACK_MODEL", "LLM_FALLBACK_API_BASE",
         "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY",
         "OLLAMA_API_BASE", "OLLAMA_MODEL",
     ):
@@ -64,6 +65,32 @@ def test_ask_llm_falls_back_across_providers(monkeypatch):
     monkeypatch.setattr(llm_client, "_call_litellm", fake_call)
     assert llm_client.ask_llm("hello") == "ok-from-ollama"
     assert calls == [("openai/gpt-4o-mini", "sk-test"), ("ollama/llama3.2", "sk-test")]
+
+
+def test_ask_llm_uses_independent_fallback_credentials(monkeypatch):
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("LLM_API_KEY", "sk-primary")
+    monkeypatch.setenv("LLM_MODEL", "gpt-4o")
+    monkeypatch.setenv("LLM_API_BASE", "https://primary.example/v1")
+
+    monkeypatch.setenv("LLM_FALLBACK_API_KEY", "gsk_secondary")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "groq/openai/gpt-oss-120b")
+    monkeypatch.setenv("LLM_FALLBACK_API_BASE", "https://fallback.example/v1")
+
+    calls = []
+
+    def fake_call(model: str, prompt: str, api_key=None, api_base=None) -> str:
+        calls.append((model, api_key, api_base))
+        if model == "gpt-4o":
+            raise RuntimeError("primary down")
+        return "ok-from-secondary"
+
+    monkeypatch.setattr(llm_client, "_call_litellm", fake_call)
+    assert llm_client.ask_llm("hello") == "ok-from-secondary"
+    assert calls == [
+        ("gpt-4o", "sk-primary", "https://primary.example/v1"),
+        ("groq/openai/gpt-oss-120b", "gsk_secondary", "https://fallback.example/v1"),
+    ]
 
 
 def test_ask_llm_raises_when_unconfigured(monkeypatch):
